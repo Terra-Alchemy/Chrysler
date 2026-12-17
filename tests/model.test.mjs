@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {Box3} from 'three';
+import {Box3, Raycaster, Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -18,6 +18,17 @@ for (const [name, height, width] of [
     const bounds = new Box3().setFromObject(scene,true);
     assert.ok(Math.abs(bounds.max.y-height)<(name==='midtown'?8:.35),name+' roof '+bounds.max.y);
     assert.ok(bounds.max.x-bounds.min.x>width);
+    if (name==='midtown') {
+      // Look west from Third Avenue at the shorter wing east of Chrysler.
+      // Its facade should run from the podium to its own roof.
+      const wallAt = height => new Raycaster(
+        new Vector3(110,height,15), new Vector3(-1,0,0), 0, 18
+      ).intersectObject(scene);
+      const facade = wallAt(48);
+      assert.ok(facade.some(hit=>hit.point.x>98.01), 'projecting facade detail');
+      assert.ok(facade.some(hit=>Math.abs(hit.point.x-98)<.01), 'wall above podium');
+      assert.equal(wallAt(93).length,0,'open sky above shorter wing');
+    }
     scene.traverse(mesh=>{
       if (!mesh.isMesh) return;
       const {index,attributes} = mesh.geometry;

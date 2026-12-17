@@ -24,6 +24,25 @@ export const views:View[] = [
 ];
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+
+// Draw the tower and street first. Record just the nearest neighborhood surface
+// in the depth buffer, so overlapping windows and solid walls fade as one layer.
+function softenBuildings(blocks:T.Group) {
+  const depth = new T.MeshBasicMaterial({colorWrite:false});
+  const surfaces:T.Mesh<T.BufferGeometry,T.Material>[] = [];
+  blocks.traverse(o=>{if(o instanceof T.Mesh) surfaces.push(o)});
+  for(const mesh of surfaces){
+    const mask = new T.Mesh(mesh.geometry,depth);
+    mask.renderOrder = 1;
+    mask.raycast = ()=>{};
+    mesh.add(mask);
+    mesh.material.transparent = true;
+    mesh.material.opacity = .85;
+    mesh.material.depthWrite = false;
+    mesh.material.depthFunc = T.EqualDepth;
+  }
+}
+
 async function read(name:string, signal:AbortSignal) {
   const res = await fetch('./'+name+'.glb.gz', {signal});
   if (!res.ok || !res.body) throw new Error(name+' is unavailable');
@@ -163,6 +182,7 @@ export function createViewer(host:HTMLElement, onReady:()=>void, onError:()=>voi
       });
       scene.add(group);
     }
+    softenBuildings(blocks);
     ready=true;
     setContext(context);
     draw(performance.now());
