@@ -7,7 +7,8 @@ import './chrysler.css';
 
 const params=new URLSearchParams(location.search);
 const initial=Math.max(0,views.findIndex(v=>v.name===params.get('view')));
-const layer=settings.find(s=>s===params.get('context')) ?? views[initial].context ?? 'Low';
+const requested=params.get('context');
+const layer=requested==='Low' ? 'Section Cut' : settings.find(s=>s===requested) ?? views[initial].context ?? 'Section Cut';
 const paths={
   cube:'M12 3 21 8v8l-9 5-9-5V8z M3 8l9 5 9-5 M12 13v8',
   photo:'M3 4h18v16H3z M3 17l5-5 4 4 4-5 5 6 M9 9a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
@@ -126,7 +127,7 @@ function App(){
             </div>
             <div className="md-bar">
               <div className="md-seg context" role="group" aria-label="Surrounding buildings">
-                <span>Context</span>{settings.map((t,i)=><button key={t} aria-pressed={context===t} title={['Lower the neighboring buildings to 19% height','Show approximate roof heights','Isolate the tower'][i]} className={context===t?'on':''} onClick={()=>setContext(t)}>{t}</button>)}
+                <span>Context</span>{settings.map((t,i)=><button key={t} aria-pressed={context===t} title={['Cut neighboring buildings 13 m above the street','Show approximate roof heights','Isolate the tower'][i]} className={context===t?'on':''} onClick={()=>setContext(t)}>{t}</button>)}
               </div>
               <div className="md-more">
                 <button title="Reset view" aria-label="Reset view" onClick={()=>go(0)}>{icon('fit')}</button>

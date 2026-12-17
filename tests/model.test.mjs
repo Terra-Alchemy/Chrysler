@@ -8,7 +8,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 for (const [name, height, width] of [
-  ['chrysler',318.9,60], ['plinth',0,72], ['midtown',190,445], ['streets',10,470],
+  ['chrysler',318.9,60], ['plinth',0,72], ['midtown',190,445], ['section',13,445], ['streets',10,470],
 ]) {
   test('decode and measure '+name, async () => {
     const packed = readFileSync('public/'+name+'.glb.gz');
@@ -18,6 +18,18 @@ for (const [name, height, width] of [
     const bounds = new Box3().setFromObject(scene,true);
     assert.ok(Math.abs(bounds.max.y-height)<(name==='midtown'?8:.35),name+' roof '+bounds.max.y);
     assert.ok(bounds.max.x-bounds.min.x>width);
+    if (name==='section') {
+      assert.ok(Math.abs(bounds.max.y-13)<.001);
+      const fromAbove = (x,z) => new Raycaster(
+        new Vector3(x,20,z), new Vector3(0,-1,0)
+      ).intersectObject(scene)[0];
+      // Check the cut, the rim, and the sidewalk at the same cross street.
+      assert.equal(fromAbove(-80,8).object.material.name,'Section fill');
+      assert.equal(fromAbove(-51.9,8).object.material.name,'Section ink');
+      assert.equal(fromAbove(-49,8),undefined);
+      const shortRoof=fromAbove(84,-103);
+      assert.ok(Math.abs(shortRoof.point.y-4)<.01, 'short building retains its roof');
+    }
     if (name==='midtown') {
       // Look west from Third Avenue at the shorter wing east of Chrysler.
       // Its facade should run from the podium to its own roof.

@@ -53,7 +53,11 @@
   .site-header{gap:6px;padding:0 12px}
   .md-views{margin-right:16px}
 }
-@media(max-width:350px){.context span{display:none}}
+@media(max-width:405px){.context span{display:none}}
+@media(max-width:350px){
+  .md-more>button,.md-seg button{padding:0 5px}
+  .md-seg button.share{min-width:30px}
+}
 @media(max-height:510px) and (min-width:550px){
   .md{margin-bottom:0}
   .dock{bottom:max(6px,env(safe-area-inset-bottom));padding:0;flex-direction:row;justify-content:center}

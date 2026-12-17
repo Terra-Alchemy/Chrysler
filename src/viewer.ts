@@ -4,26 +4,51 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 
-export const settings = ['Low', 'Full', 'Off'] as const;
+export const settings = ['Section Cut', 'Full', 'Off'] as const;
 export type Context = typeof settings[number];
 type Point = [number, number, number];
 interface View {name:string; at:Point; eye:Point; context?:Context; width:number}
 // Three.js is Y-up. A positive Z looks south toward 42nd Street.
 export const views:View[] = [
-  {name:'Overview', at:[8,130,0], eye:[-360,370,514], width:164, context:'Low'},
+  {name:'Overview', at:[8,130,0], eye:[-360,370,514], width:164, context:'Section Cut'},
   {name:'Midtown', at:[48,100,0], eye:[-337,592,529], width:485, context:'Full'},
   {name:'Crown & spire', at:[0,258,0], eye:[-62,244,172], width:69},
   {name:'Sunburst', at:[0,257,0], eye:[-24,253,80], width:41},
   {name:'Steel eagles', at:[-14.55,218.8,17.96], eye:[-7,221.1,24], width:7.6},
   {name:'Winged caps', at:[-18.9,112.16,20.55], eye:[-23,114.7,34], width:11},
-  {name:'Setbacks', at:[0,67,0], eye:[-114,116,180], width:104, context:'Low'},
-  {name:'42nd Street', at:[-22,13,28], eye:[-53,18,55], width:32, context:'Low'},
+  {name:'Setbacks', at:[0,67,0], eye:[-114,116,180], width:104, context:'Section Cut'},
+  {name:'42nd Street', at:[-22,13,28], eye:[-53,18,55], width:32, context:'Section Cut'},
   {name:'Lexington entry', at:[-28,7.2,0], eye:[-44.8,5,2], width:18, context:'Full'},
   {name:'Street life', at:[-30,1.8,27], eye:[-45,8,49], width:24, context:'Full'},
   {name:'Block plan', at:[86,0,0], eye:[86,660,.2], width:505, context:'Full'},
 ];
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+
+// Keep the section graphic opaque. A screen-space hairline supplements the
+// modeled ink band at a distance, and the hatch fades below pixel resolution.
+function sectionFill() {
+  return new T.ShaderMaterial({
+    vertexShader:`
+      varying float hatch;
+      void main() {
+        hatch = (position.x + position.z) / 3.5;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader:`
+      varying float hatch;
+      void main() {
+        float pixel = max(fwidth(hatch), .0001);
+        float d = abs(fract(hatch) - .5);
+        float width = max(.027, pixel * .6);
+        float line = 1. - smoothstep(width - pixel*.75, width + pixel*.75, d);
+        float ink = line * (.027 / width) * (1. - smoothstep(.25, .55, pixel));
+        gl_FragColor = vec4(mix(vec3(.86,.85,.80), vec3(.47,.49,.45), ink), 1.);
+        #include <colorspace_fragment>
+      }`,
+    polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1,
+  });
+}
 
 // Draw the tower and street first. Record just the nearest neighborhood surface
 // in the depth buffer, so overlapping windows and solid walls fade as one layer.
@@ -32,6 +57,21 @@ function softenBuildings(blocks:T.Group) {
   const surfaces:T.Mesh<T.BufferGeometry,T.Material>[] = [];
   blocks.traverse(o=>{if(o instanceof T.Mesh) surfaces.push(o)});
   for(const mesh of surfaces){
+    const name=mesh.material.name;
+    if(name==='Section ink' || name==='Section fill'){
+      mesh.material.dispose();
+      const color=0x344541;
+      if(name==='Section ink'){
+        mesh.material=new T.MeshBasicMaterial({color,toneMapped:false});
+      }else{
+        mesh.material=sectionFill();
+        const stroke=new T.LineSegments(new T.EdgesGeometry(mesh.geometry),
+          new T.LineBasicMaterial({color,toneMapped:false}));
+        stroke.raycast=()=>{};
+        mesh.add(stroke);
+      }
+      continue;
+    }
     const mask = new T.Mesh(mesh.geometry,depth);
     mask.renderOrder = 1;
     mask.raycast = ()=>{};
@@ -94,8 +134,8 @@ export function createViewer(host:HTMLElement, onReady:()=>void, onError:()=>voi
   scene.environmentIntensity = .23;
 
   const abort = new AbortController();
-  let selected = 0, context:Context='Low', pending=0, ready=false, manual=false;
-  let blocks:T.Group, pavement:T.Group, plinth:T.Group;
+  let selected = 0, context:Context='Section Cut', pending=0, ready=false, manual=false;
+  let blocks:T.Group, section:T.Group, pavement:T.Group, plinth:T.Group;
   let last=0;
   function draw(now:number) {
     pending=0;
@@ -113,9 +153,10 @@ export function createViewer(host:HTMLElement, onReady:()=>void, onError:()=>voi
   function setContext(value:Context) {
     context=value;
     if (!ready) return;
-    blocks.visible=pavement.visible=context!=='Off';
-    plinth.visible=!blocks.visible;
-    blocks.scale.y = context === 'Low' ? .19 : 1;
+    blocks.visible=context==='Full';
+    section.visible=context==='Section Cut';
+    pavement.visible=context!=='Off';
+    plinth.visible=context==='Off';
     renderer.shadowMap.needsUpdate=true;
     request();
   }
@@ -159,12 +200,12 @@ export function createViewer(host:HTMLElement, onReady:()=>void, onError:()=>voi
   document.addEventListener('visibilitychange',request);
   function disposeObject(group:T.Object3D) {
     group.traverse(o=>{
-      if(o instanceof T.Mesh){o.geometry.dispose();o.material.dispose()}
+      if(o instanceof T.Mesh || o instanceof T.LineSegments){o.geometry.dispose();o.material.dispose()}
     });
   }
-  Promise.all(['chrysler','midtown','streets','plinth'].map(name=>read(name,abort.signal))).then(groups=>{
+  Promise.all(['chrysler','midtown','section','streets','plinth'].map(name=>read(name,abort.signal))).then(groups=>{
     if(abort.signal.aborted){groups.forEach(disposeObject);return}
-    [,blocks,pavement,plinth]=groups;
+    [,blocks,section,pavement,plinth]=groups;
     for(const group of groups){
       group.traverse(mesh=>{
         if(!(mesh instanceof T.Mesh)) return;
@@ -183,6 +224,7 @@ export function createViewer(host:HTMLElement, onReady:()=>void, onError:()=>voi
       scene.add(group);
     }
     softenBuildings(blocks);
+    softenBuildings(section);
     ready=true;
     setContext(context);
     draw(performance.now());
