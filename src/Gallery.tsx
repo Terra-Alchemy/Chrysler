@@ -22,7 +22,7 @@ export default function Gallery() {
     <header className="rn-head"><div className="rn-head-copy">
       <span className="kicker">405 Lexington Avenue · New York</span>
       <h1>Architectural renderings</h1>
-      <p>Explore the exterior study at seven scales. The white buildings use <a href="https://services2.arcgis.com/IsDCghZ73NgoYoz5/ArcGIS/rest/services/NYC_Building_Footprint/FeatureServer">NYC footprints and roof heights</a>. Setbacks and street details are approximate.</p>
+      <p>Explore the exterior study at seven scales. The white buildings use <a href="https://services2.arcgis.com/IsDCghZ73NgoYoz5/ArcGIS/rest/services/NYC_Building_Footprint/FeatureServer">NYC footprints and roof heights</a>. Their façades, setbacks and street details are illustrative.</p>
     </div></header>
     <div className="rn-grid">{images.map(([id,title,caption], i) =>
       <article key={id} className={'rn-card '+id}>
